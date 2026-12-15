@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+permissions:
+  contents: write
+
+jobs:
+  lint-typecheck-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python and dependencies
+        run: |
+          uv python install 3.13
+          uv sync --python 3.13
+
+      - name: Run ruff lint & format check
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Run mypy
+        run: uv run mypy src tests
+
+      - name: Run unit tests with coverage
+        run: |
+          uv run coverage run -m unittest discover -s tests -v
+          uv run coverage report --show-missing --fail-under=80
+
+      - name: Update coverage badge on badges branch
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
+        run: |
+          uv run coverage json -o /tmp/cov.json
+          python3 - << 'EOF'
+          import json
+          pct = round(json.load(open("/tmp/cov.json"))["totals"]["percent_covered"])
+          color = "#4c1" if pct >= 90 else "#97ca00" if pct >= 75 else "#dfb317" if pct >= 50 else "#e05d44"
+          text = f"{pct}%"
+          rw = max(36, len(text) * 7 + 12)
+          lw = 62
+          tw = lw + rw
+          svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="{tw}" height="20" role="img" aria-label="coverage: {text}">
+            <linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient>
+            <clipPath id="r"><rect width="{tw}" height="20" rx="3" fill="#fff"/></clipPath>
+            <g clip-path="url(#r)">
+              <rect width="{lw}" height="20" fill="#555"/>
+              <rect x="{lw}" width="{rw}" height="20" fill="{color}"/>
+              <rect width="{tw}" height="20" fill="url(#s)"/>
+            </g>
+            <g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="11">
+              <text x="{lw / 2}" y="14">coverage</text>
+              <text x="{lw + rw / 2}" y="14">{text}</text>
+            </g>
+          </svg>'''
+          open("/tmp/coverage.svg", "w", encoding="utf-8").write(svg)
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin badges >/dev/null 2>&1; then
+            git fetch origin badges
+            git checkout -B badges origin/badges
+          else
+            git checkout --orphan badges
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+          cp /tmp/coverage.svg coverage.svg
+          git add coverage.svg
+          if ! git diff --cached --quiet; then
+            git commit -m "Update coverage badge"
+            git push origin badges
+          fi
