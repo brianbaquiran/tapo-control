@@ -3,23 +3,38 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "package_name"
+name = "tapo_control"
 version = "0.1.0"
-description = "Project description"
+description = "Local programmatic, CLI, and web control for Tapo smart plugs, IR hubs, and sensors"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "fastapi>=0.168.1",
+    "pydantic-settings>=2.16.4",
+    "tapo>=0.13.0",
+    "typer>=0.29.3",
+    "uvicorn>=0.57.0",
+]
+
+[project.scripts]
+tapo-control = "tapo_control.cli:main"
 
 [dependency-groups]
 dev = [
   "coverage>=7.6",
+  "httpx>=0.29.0",
   "mypy>=1.13",
   "pre-commit>=4.0",
+  "pytest>=9.2.0",
+  "pytest-asyncio>=1.5.0",
   "ruff>=0.8",
 ]
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+tapo_control = ["static/*.html"]
 
 [tool.ruff]
 line-length = 88
@@ -33,6 +48,10 @@ python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["tapo", "tapo.*"]
+ignore_missing_imports = true
 
 [tool.coverage.run]
 source = ["src"]
